@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣藝文展覽地圖｜政府藝文單位展覽彙整</title>
+<meta name="description" content="彙整全台主要政府藝文單位目前進行中與即將開始的展覽，可依日期、地點、單位篩選，並以地圖模式查看。">
+<link rel="stylesheet" href="assets/leaflet/leaflet.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <p class="eyebrow">政府藝文單位 · 展覽彙整</p>
+    <h1>台灣藝文展覽地圖</h1>
+    <p class="lede">全台主要政府藝文單位目前進行中與即將開始的展覽，一次看完：可依日期、地點、單位篩選，也可切換地圖模式點選場館。</p>
+    <p class="meta">資料查證日期：<strong>2026-12-24</strong>　·　來源：各縣市文化局網站／臉書＋美術館、博物館官方網站／臉書　·　展期可能異動，請以官方頁面為準。</p>
+    <div class="stats" id="stats" aria-label="資料統計"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="toolbar" aria-label="篩選與檢視">
+    <div class="toolbar-row">
+      <label class="field grow">
+        <span>關鍵字搜尋</span>
+        <input type="search" id="f-keyword" placeholder="展覽名稱、單位、場館…" autocomplete="off">
+      </label>
+      <nav class="view-toggle" aria-label="主要檢視">
+        <button type="button" id="btn-list" class="toggle active" aria-pressed="true">展覽列表</button>
+        <button type="button" id="btn-map" class="toggle" aria-pressed="false">地圖</button>
+        <button type="button" id="btn-orgs" class="toggle" aria-pressed="false">單位管理</button>
+      </nav>
+    </div>
+    <div class="toolbar-row filters" id="exhibition-filters">
+      <label class="field">
+        <span>縣市</span>
+        <select id="f-city"><option value="">全部縣市</option></select>
+      </label>
+      <label class="field">
+        <span>單位</span>
+        <select id="f-org"><option value="">全部單位</option></select>
+      </label>
+      <label class="field">
+        <span>狀態</span>
+        <select id="f-status">
+          <option value="current" selected>進行中＋即將開始</option>
+          <option value="ongoing">進行中</option>
+          <option value="upcoming">即將開始</option>
+          <option value="permanent">常設展</option>
+          <option value="with-permanent">含常設展（全部）</option>
+          <option value="all">全部</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>分類</span>
+        <select id="f-category"><option value="">全部分類</option></select>
+      </label>
+      <label class="field">
+        <span>日期起</span>
+        <input type="date" id="f-from">
+      </label>
+      <label class="field">
+        <span>日期迄</span>
+        <input type="date" id="f-to">
+      </label>
+      <label class="field">
+        <span>排序</span>
+        <select id="f-sort">
+          <option value="ending" selected>即將結束</option>
+          <option value="starting">即將開始</option>
+          <option value="city">縣市</option>
+        </select>
+      </label>
+      <button type="button" id="btn-clear" class="clear-btn">清除篩選</button>
+    </div>
+    <p class="result-count" id="result-count" role="status"></p>
+  </section>
+
+  <section id="list-view" aria-label="展覽列表">
+    <div id="cards" class="cards"></div>
+    <p id="empty" class="empty" hidden>沒有符合篩選條件的展覽，請調整條件或清除篩選。</p>
+  </section>
+
+  <section id="map-view" aria-label="展覽地圖" hidden>
+    <div id="map"></div>
+    <p class="map-note">圓點標記依目前篩選結果顯示，數字為聚合的展覽檔數（綠＝含進行中、橘＝即將開始、紫＝常設展）；放大地圖可分開鄰近場館，點選標記查看清單與官方來源。地圖資料 © OpenStreetMap 貢獻者。</p>
+  </section>
+
+  <section id="orgs-view" aria-label="單位管理" hidden>
+    <div class="org-panel">
+      <div class="org-heading">
+        <div>
+          <h2>單位管理</h2>
+          <p>列出資料中的全部單位，可停用不想顯示的單位、加上備註與官方連結，或新增自訂單位。停用的單位展覽會從列表、地圖與統計中隱藏。</p>
+        </div>
+        <div class="org-actions">
+          <button type="button" id="btn-add-org" class="primary-btn">＋ 新增自訂單位</button>
+          <button type="button" id="btn-export-orgs" class="clear-btn">匯出設定</button>
+          <button type="button" id="btn-import-orgs" class="clear-btn">匯入設定</button>
+          <button type="button" id="btn-reset-orgs" class="clear-btn danger-btn">重設為預設</button>
+          <input type="file" id="org-import-file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <p class="org-note">管理狀態（停用、備註、自訂單位）存在這台裝置的瀏覽器本機（localStorage），換裝置或清除瀏覽資料後會消失，建議用「匯出設定」備份。展覽資料本身仍由 <code>data/exhibitions.json</code> 每週更新，管理頁不會改動展覽資料檔；內建單位不可刪除，只能停用。</p>
+      <form id="org-add-form" class="org-form" hidden>
+        <h3>新增自訂單位</h3>
+        <div class="org-form-grid">
+          <label class="field"><span>單位名稱 *</span><input id="new-org-name" required maxlength="80" placeholder="例如：某縣市文化局"></label>
+          <label class="field"><span>縣市</span><input id="new-org-city" maxlength="20" placeholder="例如：臺南市"></label>
+          <label class="field"><span>官方網站</span><input id="new-org-website" type="url" placeholder="https://…"></label>
+          <label class="field"><span>官方臉書</span><input id="new-org-facebook" type="url" placeholder="https://www.facebook.com/…"></label>
+          <label class="field grow"><span>備註</span><input id="new-org-note" maxlength="200" placeholder="給自己的備註"></label>
+        </div>
+        <div class="org-form-actions">
+          <button type="submit" class="primary-btn">新增單位</button>
+          <button type="button" id="btn-cancel-add-org" class="clear-btn">取消</button>
+        </div>
+      </form>
+      <div class="toolbar-row org-filters">
+        <label class="field grow"><span>搜尋單位</span><input type="search" id="org-search" placeholder="單位名稱、縣市、備註…" autocomplete="off"></label>
+        <label class="field"><span>縣市</span><select id="org-city"><option value="">全部縣市</option></select></label>
+        <label class="field"><span>顯示</span><select id="org-state">
+          <option value="all">全部單位</option>
+          <option value="enabled">僅啟用</option>
+          <option value="disabled">僅停用</option>
+          <option value="custom">僅自訂</option>
+        </select></label>
+        <label class="field"><span>排序</span><select id="org-sort">
+          <option value="count" selected>展覽數（多→少）</option>
+          <option value="name">名稱</option>
+          <option value="city">縣市</option>
+        </select></label>
+      </div>
+      <p class="result-count" id="org-count" role="status"></p>
+      <p class="org-message" id="org-message" role="status" hidden></p>
+      <div id="org-list" class="org-list"></div>
+      <p id="org-empty" class="empty" hidden>沒有符合條件的單位。</p>
+    </div>
+  </section>
+
+  <p id="load-error" class="load-error" hidden>資料載入失敗。若你是在本機直接開啟 index.html，請改用本機伺服器預覽（見 README）；部署到 GitHub Pages 後可直接使用。</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>資料查證日期 2026-12-24，來源為各縣市文化局網站／臉書，以及美術館、博物館官方網站／臉書。展期、地點與開放狀態可能異動，出發前請以官方頁面為準。</p>
+  </div>
+</footer>
+
+<script src="assets/leaflet/leaflet.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
